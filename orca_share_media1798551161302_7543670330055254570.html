@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ALIMAR DIGITALS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11141b;color:#f5f5fa;font:16px system-ui;background-image:linear-gradient(#11141beF,#11141beF),var(--bg);background-size:cover;background-attachment:fixed}header,main{max-width:1050px;margin:auto;padding:18px}header,nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}header strong{margin-right:auto}h1{font-size:clamp(28px,6vw,48px)}p,small{color:#aeb5c5}button,input{font:inherit;padding:10px;border-radius:8px}button{background:#6954db;color:white;border:0;cursor:pointer}button:disabled{opacity:.5}input{max-width:100%}#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:12px}.tile{background:#232936;border-radius:12px;overflow:hidden}.tile img,.tile video{width:100%;height:180px;object-fit:cover}.tile small{display:block;padding:5px}dialog{background:#242a38;color:white;border:1px solid #555;border-radius:14px;max-width:90vw}dialog::backdrop{background:#000b}progress{width:100%}footer{text-align:center;padding:30px}#viewer img,#viewer video{max-width:85vw;max-height:65vh} .note{color:#e6ce85}</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body>
+<header><strong>ALIMAR DIGITALS</strong><button id="upload">+ Upload</button><button id="owner">Owner</button></header>
+<main><h1>Community Gallery</h1><p>Share your moments with everyone.</p><nav><button data-filter="all">All Media</button><button data-filter="image">Photos</button><button data-filter="video">Videos</button></nav><p id="status" class="note">Configure your Supabase project first. Demo uploads stay on this page only.</p><div id="gallery"></div><p id="empty">No media yet.</p></main>
+<dialog id="u"><h2>Upload media</h2><p>Images up to 10 MB, videos up to 50 MB. Public after owner approval.</p><input id="name" placeholder="Your name (optional)" maxlength="60"><input id="files" type="file" accept="image/*,video/*" multiple><progress id="progress" max="100" value="0"></progress><p id="upstatus"></p><button id="send">Submit</button><button data-close>Cancel</button></dialog>
+<dialog id="viewer"><div id="preview"></div><p id="caption"></p><a id="download" target="_blank" rel="noopener">Download / open</a><button data-close>Close</button></dialog>
+<dialog id="auth"><h2>Owner sign in</h2><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password"><button id="login">Sign in</button><button data-close>Close</button><p id="authmsg"></p></dialog>
+<dialog id="report"><h2>Report media</h2><input id="reason" maxlength="300" placeholder="Reason"><button id="submitReport">Report</button><button data-close>Cancel</button></dialog>
+<footer>ALIMAR DIGITALS © 2026</footer>
+<script>
+const CONFIG={url:'https://rwohqztzukffcjuivamv.supabase.co',key:'sb_publishable_tS1p6XrtPPybK6R-CL4BPQ_5DQfYeF8'};
+const ready=CONFIG.url.startsWith('https://')&&!CONFIG.key.startsWith('PASTE');
+const db=ready?supabase.createClient(CONFIG.url,CONFIG.key):null;
+const $=s=>document.querySelector(s);let filter='all',items=[],owner=false,reportId=null;
+const status=(s)=>$('#status').textContent=s;
+function uuid(){return crypto.randomUUID()}
+function size(n){return (n/1048576).toFixed(1)+' MB'}
+function duration(n){if(!Number.isFinite(n))return 'Video';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')}
+function classify(f){return f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':null}
+function valid(f){let t=classify(f);return t&&f.size<=(t==='image'?10:50)*1048576}
+async function mediaURL(path){let {data}=await db.storage.from('gallery').createSignedUrl(path,3600);return data?.signedUrl||''}
+function button(label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=fn;return b}
+function el(tag,txt){let e=document.createElement(tag);if(txt)e.textContent=txt;return e}
+function render(){let g=$('#gallery');g.replaceChildren();let shown=items.filter(x=>filter==='all'||x.kind===filter);$('#empty').hidden=shown.length>0;
+for(let x of shown){let c=el('article');c.className='tile';let m=el(x.kind==='image'?'img':'video');m.src=x.url;m.preload='metadata';if(x.kind==='video'){m.controls=true;m.onloadedmetadata=()=>d.textContent=duration(m.duration)+' • '+size(x.bytes)}else{m.alt=x.name||'Community photo';m.loading='lazy'}
+let d=el('small',(x.kind==='image'?'Photo':'Video')+' • '+size(x.bytes));c.append(m,d,el('small',(x.name||'Anonymous')+' • '+new Date(x.created_at).toLocaleString()),button('Fullscreen',()=>view(x)),button('Download',()=>window.open(x.url,'_blank','noopener')));
+if(db&&!owner)c.append(button('Report',()=>{reportId=x.id;$('#reason').value='';$('#report').showModal()}));
+if(owner&&db)c.append(button('Approve',()=>moderate(x,'approved')),button('Delete',()=>moderate(x,'deleted')));g.append(c)}}
+function view(x){let v=$('#preview');v.replaceChildren();let m=el(x.kind==='image'?'img':'video');m.src=x.url;if(x.kind==='video')m.controls=true;v.append(m);$('#caption').textContent=x.name||'Anonymous';$('#download').href=x.url;$('#viewer').showModal()}
+async function load(){if(!db)return;let {data,error}=await db.from('media').select('*').order('created_at',{ascending:false}).limit(100);if(error){status(error.message);return}items=await Promise.all(data.map(async x=>({...x,url:await mediaURL(x.path)})));render();status(owner?'Owner mode: review and approve pending uploads.':'Showing approved uploads only.')}
+async function moderate(x,s){if(!confirm(s+' this item?'))return;let {error}=await db.rpc('moderate_media',{media_id:x.id,new_status:s});status(error?error.message:'Updated.');await load()}
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()});document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('#upload').onclick=()=>$('#u').showModal();$('#owner').onclick=()=>$('#auth').showModal();
+$('#send').onclick=async()=>{let list=[...$('#files').files];if(!list.length)return $('#upstatus').textContent='Choose a file first.';if(list.length>5||list.some(f=>!valid(f)))return $('#upstatus').textContent='Maximum 5 files per submission; check file types and sizes.';$('#send').disabled=true;let done=0,errors=[];
+for(let f of list){try{let kind=classify(f),id=uuid(),path='uploads/'+id+'/'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');if(db){let {error}=await db.storage.from('gallery').upload(path,f,{contentType:f.type});if(error)throw error;let r=await db.from('media').insert({id,path,kind,bytes:f.size,name:$('#name').value.trim().slice(0,60)});if(r.error)throw r.error}else{items.unshift({id,kind,name:$('#name').value,bytes:f.size,created_at:new Date().toISOString(),url:URL.createObjectURL(f)})}done++}catch(e){errors.push(f.name+': '+e.message)}$('#progress').value=Math.round((done+errors.length)/list.length*100)}
+$('#send').disabled=false;$('#upstatus').textContent=done+' processed. '+errors.join(' ')+(db?' Await owner approval.':' Demo only.');if(db)await load();else render()};
+$('#login').onclick=async()=>{if(!db)return $('#authmsg').textContent='Configure Supabase first.';let {error}=await db.auth.signInWithPassword({email:$('#email').value,password:$('#password').value});$('#password').value='';if(error)return $('#authmsg').textContent=error.message;await checkOwner();$('#auth').close()};
+async function checkOwner(){if(!db)return;let {data}=await db.rpc('is_owner');owner=!!data;$('#owner').textContent=owner?'Owner active':'Owner';if(owner){$('#owner').onclick=async()=>{await db.auth.signOut();owner=false;$('#owner').textContent='Owner';$('#owner').onclick=()=>$('#auth').showModal();load()}}await load()}
+$('#submitReport').onclick=async()=>{if(!db||!reportId)return;let reason=$('#reason').value.trim();if(!reason)return;let {error}=await db.from('reports').insert({media_id:reportId,reason});status(error?error.message:'Report submitted.');if(!error)$('#report').close()};
+if(db)checkOwner();else render();
+</script></body></html>
