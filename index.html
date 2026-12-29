@@ -41,3 +41,4 @@ async function checkOwner(){if(!db)return;let {data}=await db.rpc('is_owner');ow
 $('#submitReport').onclick=async()=>{if(!db||!reportId)return;let reason=$('#reason').value.trim();if(!reason)return;let {error}=await db.from('reports').insert({media_id:reportId,reason});status(error?error.message:'Report submitted.');if(!error)$('#report').close()};
 if(db)checkOwner();else render();
 </script></body></html>
+
